@@ -290,7 +290,7 @@ const css = `
   @keyframes slideIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
   .gallery-scroll::-webkit-scrollbar { display: none; }
   @media (max-width: 767px) {
-    .attar-section { gap: 28px !important; margin: 28px auto !important; padding: 0 16px !important; }
+    .attar-section { gap: 28px !important; padding: 0 16px !important; }
     .attar-section h1 { font-size: 34px !important; }
   }
 `;
