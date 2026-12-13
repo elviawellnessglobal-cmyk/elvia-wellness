@@ -9,10 +9,13 @@ import AppRoot from "./App";
 
 import "./index.css";
 import { captureReferralFromUrl } from "./utils/referral";
+import { captureAttributionFromUrl } from "./utils/attribution";
 import { initAnalytics } from "./analytics/track";
 
 // Remember ?coupon= / ?ref= from whatever page the visitor lands on
 captureReferralFromUrl();
+// Remember which ad / link brought them (Instagram UTM tags) so orders show their source
+captureAttributionFromUrl();
 
 /* ── RENDER ──
    The build step (scripts/prerender.mjs) writes fully rendered HTML for every public

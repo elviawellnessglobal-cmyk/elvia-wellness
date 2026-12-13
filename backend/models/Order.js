@@ -13,6 +13,31 @@ const festiveOfferSchema = new mongoose.Schema(
   { _id: false },
 );
 
+/* Automatic "any 2 attars for ₹499" snapshot (see config/attarOffer.js). No _id: plain snapshot. */
+const attarOfferSchema = new mongoose.Schema(
+  {
+    offerId: { type: String, trim: true },
+    name: { type: String, trim: true },
+    pairs: { type: Number, min: 0 },
+    discountAmount: { type: Number, min: 0 },
+  },
+  { _id: false },
+);
+
+/* Where the visitor came from (Instagram ad UTM tags / fbclid), captured at checkout. */
+const attributionSchema = new mongoose.Schema(
+  {
+    source: { type: String, trim: true, default: "" },
+    medium: { type: String, trim: true, default: "" },
+    campaign: { type: String, trim: true, default: "" },
+    content: { type: String, trim: true, default: "" },
+    term: { type: String, trim: true, default: "" },
+    fbclid: { type: String, trim: true, default: "" },
+    landingPath: { type: String, trim: true, default: "" },
+  },
+  { _id: false },
+);
+
 const orderSchema = new mongoose.Schema(
   {
     /* ======================================
@@ -31,6 +56,15 @@ const orderSchema = new mongoose.Schema(
       required: true,
       lowercase: true,
       trim: true,
+      index: true,
+    },
+
+    /* true when the customer checked out WITHOUT logging in (email taken from the
+       delivery form). The order is still linked to a User record for that email, so
+       it appears in "My Orders" if they later sign in with the same email. */
+    isGuest: {
+      type: Boolean,
+      default: false,
       index: true,
     },
 
@@ -248,6 +282,29 @@ const orderSchema = new mongoose.Schema(
 
     festiveOffer: {
       type: festiveOfferSchema,
+      default: null,
+    },
+
+    /* "Any 2 attars for ₹499" — discountAmount above already includes it */
+    attarOffer: {
+      type: attarOfferSchema,
+      default: null,
+    },
+
+    /* Marketing attribution (Instagram ads etc.) */
+    attribution: {
+      type: attributionSchema,
+      default: null,
+    },
+
+    /* Set (atomically) the moment the "new paid order" email to the store owner is sent,
+       so it is delivered exactly once even though both /verify and the Razorpay webhook run. */
+    ownerNotifiedAt: {
+      type: Date,
+      default: null,
+    },
+    customerNotifiedAt: {
+      type: Date,
       default: null,
     },
 

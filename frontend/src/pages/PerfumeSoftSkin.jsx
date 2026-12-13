@@ -102,13 +102,11 @@ export default function PerfumeSoftSkin() {
   }, []);
 
   function handleOrderNow() {
-    if (!user) return setAuthType("login");
     addToCart(selectedSize.route);
     navigate("/cart");
   }
 
   function handleAddToCart() {
-    if (!user) return setAuthType("login");
     addToCart(selectedSize.route);
     setAdded(true);
     setTimeout(() => setAdded(false), 2000);

@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PageLoader from "../components/PageLoader";
+import { useAuth } from "../context/AuthContext";
 
 export default function Address() {
   const navigate = useNavigate();
+  const { logout } = useAuth();
 
   const [addresses, setAddresses] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -75,40 +77,24 @@ export default function Address() {
 
         /* ======================================
            TOKEN IS INVALID / EXPIRED
+
+           Login is optional for checkout, so an expired session
+           must never block a purchase. Sign the stale session
+           out and continue as a guest with the manual form
+           (the email field is required there).
         ====================================== */
 
         if (response.status === 401) {
-          console.error("Authentication failed while loading addresses:", data);
+          console.warn("Saved session expired - continuing checkout as guest:", data);
 
-          /*
-            Clear the ENTIRE session, not just the token.
-
-            Removing only "kaeorn_token" leaves "kaeorn_user"
-            behind. ProtectedRoute only checks "kaeorn_user",
-            so the UI keeps showing the person as logged in,
-            they sail through the rest of checkout, and only
-            hit a confusing "Please login first." alert once
-            they reach the Payment page (which checks the
-            token directly).
-
-            Clearing both here and sending them to log back
-            in is more honest than a silent "manual" fallback
-            that quietly breaks two steps later.
-          */
-
-          localStorage.removeItem("kaeorn_token");
-          localStorage.removeItem("kaeorn_user");
+          logout();
 
           if (!cancelled) {
             setAddresses([]);
             setSelected(null);
-            setManual(false);
+            setManual(true);
             setLoading(false);
           }
-
-          alert("Your session has expired. Please login again.");
-
-          navigate("/", { replace: true });
 
           return;
         }
@@ -174,6 +160,7 @@ export default function Address() {
       clearTimeout(timeout);
       controller.abort();
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- run once; logout identity changes every render
   }, []);
 
   /* ======================================

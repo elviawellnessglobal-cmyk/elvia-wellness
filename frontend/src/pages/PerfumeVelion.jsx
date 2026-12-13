@@ -92,19 +92,11 @@ export default function PerfumeVelion() {
   const originalPrice = 999;
 
   function handleOrderNow() {
-    if (!user) {
-      setAuthType("login");
-      return;
-    }
     addToCart("/perfume/velion");
     navigate("/cart");
   }
 
   function handleAddToCartOnly() {
-    if (!user) {
-      setAuthType("login");
-      return;
-    }
     addToCart("/perfume/velion");
     setAdded(true);
     setTimeout(() => setAdded(false), 2200);

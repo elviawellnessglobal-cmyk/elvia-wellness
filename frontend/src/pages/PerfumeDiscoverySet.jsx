@@ -103,19 +103,11 @@ export default function PerfumeDiscoverySet() {
   const priceLabel = `₹${price.toLocaleString("en-IN")}`;
 
   function handleOrderNow() {
-    if (!user) {
-      setAuthType("login");
-      return;
-    }
     addToCart(ROUTE);
     navigate("/cart");
   }
 
   function handleAddToCartOnly() {
-    if (!user) {
-      setAuthType("login");
-      return;
-    }
     addToCart(ROUTE);
     setAdded(true);
     setTimeout(() => setAdded(false), 2200);

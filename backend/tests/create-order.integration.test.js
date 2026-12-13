@@ -20,6 +20,8 @@ const DB = {
   "perfume-veil-unisex": { productId: "perfume-veil-unisex", name: "VEIL", price: 1399, images: [] },
   "perfume-soie-femme": { productId: "perfume-soie-femme", name: "SOIE FEMME", price: 1399, images: [] },
   nox: { productId: "nox", name: "NOX", price: 499, images: [] },
+  rave: { productId: "rave", name: "RAVE", price: 300, images: [] },
+  silva: { productId: "silva", name: "SILVA", price: 300, images: [] },
 };
 const PARTNERS = {
   AMB10: { name: "Amb", couponCode: "AMB10", discountPercent: 10, commissionPercent: 10 },
@@ -39,11 +41,25 @@ stub("../models/Order", {
     return o;
   },
 });
-stub("../middleware/userAuth", (req, _res, next) => {
-  req.user = { _id: "user1", email: "t@test.com" };
-  req.userEmail = "t@test.com";
+// optionalAuth: tests send header x-test-login: 1 to act as a logged-in customer; otherwise a guest.
+stub("../middleware/optionalAuth", (req, _res, next) => {
+  if (req.headers["x-test-login"]) {
+    req.user = { _id: "user1", email: "t@test.com" };
+    req.userEmail = "t@test.com";
+  }
   next();
 });
+const guestUsers = [];
+stub("../models/User", {
+  findOne: async ({ email }) => guestUsers.find((u) => u.email === email) || null,
+  create: async ({ email }) => {
+    const u = { _id: "guest_" + (guestUsers.length + 1), email };
+    guestUsers.push(u);
+    return u;
+  },
+});
+let notified = [];
+stub("../services/orderNotifications", { notifyOrderPaid: async (id) => notified.push(id) });
 const rzpFile = require.resolve("razorpay");
 require.cache[rzpFile] = {
   id: rzpFile, filename: rzpFile, loaded: true,
@@ -67,11 +83,12 @@ const REAL_NOW = Date.now;
 const at = (iso) => { Date.now = () => Date.parse(iso); };
 test.afterEach(() => { Date.now = REAL_NOW; created = []; rzpCalls = []; });
 
-const ADDR = { fullName: "T", phone: "9999999999", street: "1 St", city: "Karnal", state: "HR", postalCode: "132001" };
-async function checkout(cartItems, couponCode) {
+const ADDR = { fullName: "T", phone: "9999999999", street: "1 St", city: "Karnal", state: "HR", postalCode: "132001", email: "buyer@test.com" };
+async function checkout(cartItems, couponCode, { login = true, address = ADDR, attribution } = {}) {
   const res = await fetch(`${base}/api/payment/create-order`, {
-    method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ cartItems, address: ADDR, couponCode }),
+    method: "POST",
+    headers: { "content-type": "application/json", ...(login ? { "x-test-login": "1" } : {}) },
+    body: JSON.stringify({ cartItems, address, couponCode, attribution }),
   });
   return { status: res.status, body: await res.json() };
 }
@@ -165,4 +182,93 @@ test("unknown / inactive products are still rejected", async () => {
   at(L);
   const { status } = await checkout(cart(["not-a-product", 1]));
   assert.equal(status, 400);
+});
+
+/* ───────────────────────── ATTARS: any 2 for ₹499 ───────────────────────── */
+
+test("ATTAR: 1 attar = ₹300, any 2 = ₹499, 3 = ₹799, 4 = ₹998 (server-charged)", async () => {
+  at("2026-12-12T12:00:00+05:30");
+  for (const [items, total, save] of [
+    [cart(["rave", 1]), 300, 0],
+    [cart(["rave", 1], ["silva", 1]), 499, 101],
+    [cart(["rave", 2]), 499, 101],
+    [cart(["rave", 2], ["silva", 1]), 799, 101],
+    [cart(["rave", 2], ["silva", 2]), 998, 202],
+  ]) {
+    const { status, body } = await checkout(items);
+    assert.equal(status, 200, JSON.stringify(body));
+    assert.equal(body.order.totalAmount, total);
+    assert.equal(body.order.discountAmount, save);
+    assert.equal(rzpCalls.at(-1).amount, total * 100, "Razorpay is asked for exactly the discounted paise");
+    assert.equal(!!body.order.attarOffer, save > 0);
+  }
+});
+
+test("ATTAR: a pair on top of a perfume does not touch the perfume price", async () => {
+  at("2026-12-12T12:00:00+05:30");
+  const { body } = await checkout(cart(["the-noir-men", 1], ["rave", 1], ["silva", 1]));
+  assert.equal(body.order.originalAmount, 1399 + 600);
+  assert.equal(body.order.totalAmount, 1399 + 499);
+});
+
+test("ATTAR: a partner coupon only applies when it saves more than the duo deal", async () => {
+  at("2026-12-12T12:00:00+05:30");
+  // 10% of ₹600 = ₹60 < ₹101 -> duo wins, coupon not attributed
+  let r = await checkout(cart(["rave", 1], ["silva", 1]), "AMB10");
+  assert.equal(r.body.order.totalAmount, 499);
+  assert.equal(r.body.order.couponCode, null);
+  // 30% of ₹600 = ₹180 > ₹101 -> coupon wins
+  r = await checkout(cart(["rave", 1], ["silva", 1]), "BIG30");
+  assert.equal(r.body.order.couponCode, "BIG30");
+  assert.equal(r.body.order.totalAmount, 420);
+  // single attar: coupon works as normal
+  r = await checkout(cart(["rave", 1]), "AMB10");
+  assert.equal(r.body.order.couponCode, "AMB10");
+  assert.equal(r.body.order.totalAmount, 270);
+});
+
+/* ───────────────────────── GUEST CHECKOUT (no login) ───────────────────────── */
+
+test("GUEST: can buy without a token — order is stored against their email, flagged isGuest", async () => {
+  const { status, body } = await checkout(cart(["rave", 1], ["silva", 1]), null, { login: false });
+  assert.equal(status, 200, JSON.stringify(body));
+  assert.equal(body.order.isGuest, true);
+  assert.equal(body.order.userEmail, "buyer@test.com");
+  assert.equal(body.order.totalAmount, 499);
+  const saved = created.at(-1);
+  assert.equal(saved.isGuest, true);
+  assert.equal(saved.user, guestUsers.at(-1)._id, "order is linked to a real user record");
+  assert.equal(saved.address.email, "buyer@test.com");
+});
+
+test("GUEST: a second order with the same email reuses the same user", async () => {
+  const before = guestUsers.length;
+  await checkout(cart(["rave", 1]), null, { login: false });
+  await checkout(cart(["silva", 1]), null, { login: false });
+  assert.ok(guestUsers.length - before <= 1);
+});
+
+test("GUEST: a missing / invalid email is rejected (we need it for order updates)", async () => {
+  for (const email of [undefined, "", "not-an-email"]) {
+    const { status } = await checkout(cart(["rave", 1]), null, { login: false, address: { ...ADDR, email } });
+    assert.equal(status, 400, String(email));
+  }
+});
+
+test("GUEST: client cannot alter price, and attribution is whitelisted + stored", async () => {
+  const { body } = await checkout(cart(["rave", 1]), null, {
+    login: false,
+    attribution: { source: "instagram", medium: "paid", campaign: "attar_launch", fbclid: "abc", evil: "x", landingPath: "/perfume/rave" },
+  });
+  assert.equal(body.order.totalAmount, 300);
+  const a = created.at(-1).attribution;
+  assert.equal(a.source, "instagram");
+  assert.equal(a.campaign, "attar_launch");
+  assert.equal(a.evil, undefined);
+});
+
+test("LOGGED-IN customers still work exactly as before (account email wins)", async () => {
+  const { body } = await checkout(cart(["rave", 1]), null, { login: true });
+  assert.equal(body.order.isGuest, false);
+  assert.equal(body.order.userEmail, "t@test.com");
 });

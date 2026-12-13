@@ -106,19 +106,11 @@ export default function PerfumeQuietWoods() {
   );
 
   function handleOrderNow() {
-    if (!user) {
-      setAuthType("login");
-      return;
-    }
     addToCart(selectedSize.route);
     navigate("/cart");
   }
 
   function handleAddToCartOnly() {
-    if (!user) {
-      setAuthType("login");
-      return;
-    }
     addToCart(selectedSize.route);
     setAdded(true);
     setTimeout(() => setAdded(false), 2200);

@@ -1,4 +1,6 @@
 import { trackPurchase } from "../analytics/track";
+import { getAttribution } from "../utils/attribution";
+import { computeAttarDuoDiscount } from "../config/attarOffer";
 import { useNavigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { useEffect, useState } from "react";
@@ -150,15 +152,24 @@ export default function Payment() {
         return;
       }
 
+      /*
+        LOGIN IS OPTIONAL.
+
+        With a token the order is attached to the account. Without one
+        (guest checkout) the order is stored against the email entered on
+        the delivery form, so that email must be valid.
+      */
       const token = localStorage.getItem("kaeorn_token");
 
-      if (!token) {
-        alert("Please login first.");
+      if (!token && !/^\S+@\S+\.\S+$/.test(String(address.email || "").trim())) {
+        alert("Please add a valid email address so we can send your order confirmation.");
 
-        navigate("/login");
+        navigate("/checkout/address");
 
         return;
       }
+
+      const authHeaders = token ? { Authorization: `Bearer ${token}` } : {};
 
       setLoading(true);
 
@@ -184,10 +195,13 @@ export default function Payment() {
           headers: {
             "Content-Type": "application/json",
 
-            Authorization: `Bearer ${token}`,
+            ...authHeaders,
           },
 
           body: JSON.stringify({
+            // where the visitor came from (Instagram ad tags) - stored on the order
+            attribution: getAttribution(),
+
             cartItems: cartItems.map((item) => ({
               id: item.id || item.productId,
 
@@ -353,7 +367,7 @@ export default function Payment() {
                 headers: {
                   "Content-Type": "application/json",
 
-                  Authorization: `Bearer ${token}`,
+                  ...authHeaders,
                 },
 
                 body: JSON.stringify({
@@ -388,12 +402,18 @@ export default function Payment() {
 
             localStorage.removeItem("appliedCoupon");
 
-            navigate("/success");
+            navigate("/success", {
+              state: {
+                orderId: mongoOrderId,
+                total: serverTotalAmount,
+                email: token ? undefined : address.email,
+              },
+            });
           } catch (err) {
             console.error("Post-payment error:", err);
 
             alert(
-              `Payment completed, but order verification failed.\n\n${err.message}`,
+              `Your payment was received, but we couldn't confirm it on this screen.\n\nPlease do NOT pay again - we'll confirm your order by email shortly. If you don't hear from us, contact support with this reference: ${mongoOrderId}\n\n(${err.message})`,
             );
 
             setLoading(false);
@@ -514,9 +534,14 @@ export default function Payment() {
         {displayDiscount > 0 && (
           <div style={styles.summaryRow}>
             <span style={styles.summaryLabel}>
-              {serverPricing?.festiveOffer
-                ? `Dussehra offer (${serverPricing.festiveOffer.percent}% off signature scents)`
-                : `Discount ${couponCode ? `(${couponCode})` : ""}`}
+              {serverPricing?.festiveOffer && serverPricing?.attarOffer
+                ? "Festive + Attar duo offers"
+                : serverPricing?.festiveOffer
+                  ? `Dussehra offer (${serverPricing.festiveOffer.percent}% off signature scents)`
+                  : serverPricing?.attarOffer ||
+                      (!serverPricing && !couponCode && computeAttarDuoDiscount(cartItems).active)
+                    ? "Attar duo (any 2 for ₹499)"
+                    : `Discount ${couponCode ? `(${couponCode})` : ""}`}
             </span>
 
             <span style={styles.discountValue}>

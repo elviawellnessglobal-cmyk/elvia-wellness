@@ -26,6 +26,16 @@
     <priority>0.9</priority>
   </url>
   <url>
+    <loc>https://kaeorn.com/perfume/rave</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://kaeorn.com/perfume/silva</loc>
+    <changefreq>weekly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
     <loc>https://kaeorn.com/perfume/nox</loc>
     <changefreq>monthly</changefreq>
     <priority>0.6</priority>
