@@ -88,6 +88,27 @@ export const PRODUCTS = {
     category: "UNISEX · PERFUME BALM",
   },
 
+  /* ATTARS — RAVE + SILVA. ₹300 each (MRP ₹799, display only); any 2 for ₹499 is applied by the
+     server at checkout (backend/config/attarOffer.js) and mirrored in config/attarOffer.js.
+     The charged price comes from MongoDB: run backend/seedAttars.js after changing it. */
+  "/perfume/rave": {
+    id: "rave",
+    name: "RAVE",
+    price: 300,
+    mrp: 799,
+    image: "/images/attar/rave-1.jpg",
+    category: "MEN · ATTAR",
+  },
+
+  "/perfume/silva": {
+    id: "silva",
+    name: "SILVA",
+    price: 300,
+    mrp: 799,
+    image: "/images/attar/silva-1.jpg",
+    category: "UNISEX · ATTAR",
+  },
+
   /* DISCOVERY SET — 3 × 30 ml (THÉ NOIR, VEIL, SOIE FEMME).
      The route key must match the route in main.jsx and NewArrivals.jsx. */
   "/perfume/discovery-set": {

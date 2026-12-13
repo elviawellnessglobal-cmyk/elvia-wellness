@@ -21,6 +21,8 @@ import PerfumeQuietWoods from "./pages/PerfumeQuietWoods";
 import PerfumeNox from "./pages/PerfumeNox";
 import PerfumeVelion from "./pages/PerfumeVelion";
 import PerfumeDiscoverySet from "./pages/PerfumeDiscoverySet";
+import PerfumeRave from "./pages/PerfumeRave";
+import PerfumeSilva from "./pages/PerfumeSilva";
 
 import About from "./components/legal/About";
 import Contact from "./components/legal/Contact";
@@ -201,6 +203,8 @@ export default function AppRoot() {
           <Route path="/perfume/nox" element={<PerfumeNox />} />
           <Route path="/perfume/velion" element={<PerfumeVelion />} />
           <Route path="/perfume/discovery-set" element={<PerfumeDiscoverySet />} />
+          <Route path="/perfume/rave" element={<PerfumeRave />} />
+          <Route path="/perfume/silva" element={<PerfumeSilva />} />
 
           {/* AMBASSADOR PROGRAM */}
           <Route path="/program/ambassador" element={<AmbassadorProgram />} />
@@ -231,10 +235,10 @@ export default function AppRoot() {
           <Route path="/order/:id" element={<ProtectedRoute><OrderDetail /></ProtectedRoute>} />
           <Route path="/support" element={<ProtectedRoute><Support /></ProtectedRoute>} />
 
-          {/* ── CART / CHECKOUT (protected) ── */}
-          <Route path="/cart" element={<ProtectedRoute><Cart /></ProtectedRoute>} />
-          <Route path="/checkout/address" element={<ProtectedRoute><Address /></ProtectedRoute>} />
-          <Route path="/checkout/payment" element={<ProtectedRoute><Payment /></ProtectedRoute>} />
+          {/* ── CART / CHECKOUT (login is OPTIONAL — guests can buy; see backend optionalAuth) ── */}
+          <Route path="/cart" element={<Cart />} />
+          <Route path="/checkout/address" element={<Address />} />
+          <Route path="/checkout/payment" element={<Payment />} />
           <Route path="/order-success" element={<OrderSuccess />} />
 
           {/* ── ADMIN ── */}

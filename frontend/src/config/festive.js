@@ -41,6 +41,8 @@ export const FESTIVE_COPY = {
     "Valid on THÉ NOIR, SOIE FEMME and VEIL only, any mix. Cannot be combined with coupon codes: the larger saving applies. Discount is applied automatically at checkout.",
 };
 
+import { computeAttarDuoDiscount } from "./attarOffer.js";
+
 const roundMoney = (n) => Math.round(Number(n) * 100) / 100;
 
 /** "off" | "upcoming" | "live" | "ended" */
@@ -146,6 +148,16 @@ export const inr = (n) => `₹${Number(n).toLocaleString("en-IN")}`;
 export function computeBreakdown(items, coupon, now = Date.now()) {
   const originalAmount = (items || []).reduce((s, i) => s + Number(i.price || 0) * Number(i.quantity || 0), 0);
   const festive = computeFestiveDiscount(items, now);
+  // "Any 2 attars for ₹499" — an automatic discount on attar lines only, so it sits alongside
+  // the festive offer; together they are what a coupon is compared against (same as the server).
+  const attarDuo = computeAttarDuoDiscount(items);
+  const auto = {
+    ...festive,
+    active: !!(festive.active || attarDuo.active),
+    discountAmount: roundMoney(
+      (festive.active ? festive.discountAmount : 0) + (attarDuo.active ? attarDuo.discountAmount : 0),
+    ),
+  };
 
   let couponAmount = 0;
   let couponPercent = 0;
@@ -159,16 +171,19 @@ export function computeBreakdown(items, coupon, now = Date.now()) {
   }
   const resolved = resolveDiscounts({
     originalAmount,
-    festive,
+    festive: auto,
     coupon: coupon ? { code: coupon.code || "COUPON", percent: couponPercent, amount: couponAmount } : null,
   });
+  const autoApplied = resolved.festiveAmount > 0; // the combined automatic discount was used in full
 
   return {
     originalAmount,
     festive, // { active, percent, tier, eligibleQuantity, … }
-    festiveAmount: resolved.festiveAmount,
+    attarDuo, // { active, pairs, attarQuantity, discountAmount, … }
+    festiveAmount: autoApplied && festive.active ? festive.discountAmount : 0,
+    attarAmount: autoApplied && attarDuo.active ? attarDuo.discountAmount : 0,
     couponAmount: resolved.couponAmount,
-    couponApplied: resolved.couponApplied, // false = a coupon was entered but the festive offer is larger
+    couponApplied: resolved.couponApplied, // false = a coupon was entered but the automatic offer(s) save more
     discount: resolved.discountAmount,
     finalTotal: Math.max(originalAmount - resolved.discountAmount, 0),
   };

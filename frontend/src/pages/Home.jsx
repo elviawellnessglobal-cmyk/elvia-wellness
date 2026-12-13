@@ -11,6 +11,7 @@ import { useCart } from "../context/CartContext";
 import AuthModal from "../components/AuthModal";
 import { useCallback } from "react";
 import NewArrivals from "../components/NewArrivals";
+import AttarSection from "../components/AttarSection";
 import AmbassadorSection from "../components/AmbassadorSection";
 import CrawlLink from "../components/CrawlLink";
 import { ld, ORGANIZATION_JSONLD, WEBSITE_JSONLD } from "../seo/schema";
@@ -79,10 +80,6 @@ function PerfumeCard({
 
   function handleAdd(e) {
     e.stopPropagation();
-    if (!user) {
-      setShowAuth(true);
-      return;
-    }
     const success = addToCart(to);
     setAdded(success ? "success" : "error");
     setTimeout(() => setAdded(null), 2000);
@@ -454,6 +451,7 @@ export default function Home() {
 
         {/* ── ORDER: signature scents first, then the solid perfumes (new arrivals) below. ── */}
           <>
+            <AttarSection navigate={navigate} addReveal={addReveal} addToCart={addToCart} />
             <FestiveOffer
               unitPrice={PRODUCTS["/perfume/noir-party-perfume"].price}
               onChoose={scrollToSignature}

@@ -4,7 +4,10 @@ const crypto = require("crypto");
 
 const Order = require("../models/Order");
 const Product = require("../models/Product");
-const userAuth = require("../middleware/userAuth");
+const User = require("../models/User");
+const optionalAuth = require("../middleware/optionalAuth");
+const { notifyOrderPaid } = require("../services/orderNotifications");
+const { ATTAR_OFFER, computeAttarDuoDiscount } = require("../config/attarOffer");
 const PartnerUser = require("../models/PartnerUser");
 const { syncReferralInBackground } = require("../services/referralService");
 // Tiered signature-fragrance festive offer (Dussehra). Pure rules; prices come from MongoDB below.
@@ -36,6 +39,44 @@ const razorpay = new Razorpay({
   key_id: process.env.RAZORPAY_KEY_ID,
   key_secret: process.env.RAZORPAY_KEY_SECRET,
 });
+
+/* ======================================
+   GUEST CHECKOUT HELPERS
+
+   Login is optional. A guest is identified only by the
+   email typed on the delivery form; we find-or-create a
+   User record for it so every order has an owner and shows
+   up in "My Orders" once they sign in (OTP) with that email.
+====================================== */
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+async function findOrCreateGuestUser(email) {
+  let user = await User.findOne({ email });
+  if (user) return user;
+  try {
+    return await User.create({ email });
+  } catch (err) {
+    if (err && err.code === 11000) return User.findOne({ email }); // created by a parallel request
+    throw err;
+  }
+}
+
+/* Marketing attribution sent by the storefront (UTM tags / fbclid). Whitelisted + length-capped. */
+function cleanAttribution(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const pick = (v) => String(v ?? "").trim().slice(0, 150);
+  const out = {
+    source: pick(raw.source),
+    medium: pick(raw.medium),
+    campaign: pick(raw.campaign),
+    content: pick(raw.content),
+    term: pick(raw.term),
+    fbclid: pick(raw.fbclid),
+    landingPath: pick(raw.landingPath),
+  };
+  return Object.values(out).some(Boolean) ? out : null;
+}
 
 /* ======================================
    MONEY HELPER
@@ -159,31 +200,51 @@ async function validateCoupon(couponCode, originalAmount) {
    CREATE ORDER
 ====================================== */
 
-router.post("/create-order", userAuth, async (req, res) => {
+router.post("/create-order", optionalAuth, async (req, res) => {
   try {
-    const { cartItems, address, couponCode } = req.body;
+    const { cartItems, address, couponCode, attribution } = req.body;
 
     /* ======================================
        AUTHENTICATION
 
-       userAuth guarantees req.user exists.
+       optionalAuth sets req.user only for logged-in customers (see below).
     ====================================== */
 
-    if (!req.user || !req.user._id) {
-      return res.status(401).json({
-        success: false,
-        message: "Please login before placing an order.",
-      });
+    /*
+      LOGIN IS OPTIONAL.
+
+      • Logged in  -> order belongs to the account (account email is the source of truth).
+      • Guest      -> email comes from the delivery form; we find-or-create the
+                      User for that email so the order is always stored with an owner.
+    */
+
+    let orderUser = req.user || null;
+    let isGuest = false;
+
+    if (!orderUser) {
+      const guestEmail = String(address?.email || "").trim().toLowerCase();
+
+      if (!EMAIL_RE.test(guestEmail)) {
+        return res.status(400).json({
+          success: false,
+          message: "Please enter a valid email address so we can send your order updates.",
+        });
+      }
+
+      orderUser = await findOrCreateGuestUser(guestEmail);
+      isGuest = true;
     }
 
-    const userId = req.user._id;
+    const userId = orderUser._id;
 
-    const userEmail = req.userEmail || req.user.email;
+    const userEmail = isGuest
+      ? orderUser.email
+      : req.userEmail || orderUser.email;
 
     if (!userEmail) {
       return res.status(400).json({
         success: false,
-        message: "Your account email is required.",
+        message: "An email address is required.",
       });
     }
 
@@ -364,9 +425,23 @@ router.post("/create-order", userAuth, async (req, res) => {
 
     const festive = computeFestiveDiscount(validatedItems);
 
+    // Automatic "any 2 attars for ₹499". It only touches attar lines, so it can sit
+    // alongside the festive offer; together they are the "automatic" discount that a
+    // coupon is compared against (same best-of rule as before).
+    const attarDuo = computeAttarDuoDiscount(validatedItems);
+
+    const autoDiscount = {
+      ...festive,
+      active: !!(festive.active || attarDuo.active),
+      discountAmount: roundMoney(
+        (festive.active ? festive.discountAmount : 0) +
+          (attarDuo.active ? attarDuo.discountAmount : 0),
+      ),
+    };
+
     const resolved = resolveDiscounts({
       originalAmount,
-      festive,
+      festive: autoDiscount,
       coupon: {
         code: couponResult.couponCode,
         percent: couponResult.discountPercent,
@@ -383,15 +458,27 @@ router.post("/create-order", userAuth, async (req, res) => {
 
     const discountAmount = resolved.discountAmount;
 
+    // resolved.festiveAmount is the combined automatic discount (festive + attar duo);
+    // when it is applied, both parts are applied in full.
     const festiveSnapshot =
-      resolved.festiveAmount > 0
+      resolved.festiveAmount > 0 && festive.active
         ? {
             offerId: FESTIVE.id,
             name: FESTIVE.name,
             tier: festive.tier,
             percent: festive.percent,
             eligibleQuantity: festive.eligibleQuantity,
-            discountAmount: resolved.festiveAmount,
+            discountAmount: festive.discountAmount,
+          }
+        : null;
+
+    const attarSnapshot =
+      resolved.festiveAmount > 0 && attarDuo.active
+        ? {
+            offerId: ATTAR_OFFER.id,
+            name: ATTAR_OFFER.name,
+            pairs: attarDuo.pairs,
+            discountAmount: attarDuo.discountAmount,
           }
         : null;
 
@@ -455,6 +542,7 @@ router.post("/create-order", userAuth, async (req, res) => {
     const newOrder = await Order.create({
       user: userId,
       userEmail: customerEmail,
+      isGuest,
       items: validatedItems,
 
       address: {
@@ -475,6 +563,8 @@ router.post("/create-order", userAuth, async (req, res) => {
       partner: partnerSnapshot,
       commissionAmount,
       festiveOffer: festiveSnapshot,
+      attarOffer: attarSnapshot,
+      attribution: cleanAttribution(attribution),
 
       payment: {
         method: "Razorpay",
@@ -494,6 +584,8 @@ router.post("/create-order", userAuth, async (req, res) => {
     console.log("Final:", newOrder.totalAmount);
     console.log("Coupon:", newOrder.couponCode);
     console.log("Festive offer:", newOrder.festiveOffer);
+    console.log("Attar offer:", newOrder.attarOffer);
+    console.log("Guest checkout:", isGuest);
 
     /* ======================================
        CREATE RAZORPAY ORDER
@@ -519,6 +611,8 @@ router.post("/create-order", userAuth, async (req, res) => {
           userId: userId.toString(),
           couponCode: finalCouponCode || "",
           festiveOffer: festiveSnapshot ? `${festiveSnapshot.offerId}:${festiveSnapshot.percent}%` : "",
+          attarOffer: attarSnapshot ? `${attarSnapshot.offerId}:${attarSnapshot.pairs}x` : "",
+          guest: isGuest ? "yes" : "no",
         },
       });
     } catch (razorpayError) {
@@ -566,6 +660,8 @@ router.post("/create-order", userAuth, async (req, res) => {
         totalAmount: newOrder.totalAmount,
         couponCode: newOrder.couponCode,
         festiveOffer: newOrder.festiveOffer || null,
+        attarOffer: newOrder.attarOffer || null,
+        isGuest,
       },
 
       razorpay: {
@@ -589,7 +685,7 @@ router.post("/create-order", userAuth, async (req, res) => {
    VERIFY PAYMENT
 ====================================== */
 
-router.post("/verify", userAuth, async (req, res) => {
+router.post("/verify", optionalAuth, async (req, res) => {
   try {
     const { razorpay_order_id, razorpay_payment_id, razorpay_signature } =
       req.body;
@@ -639,10 +735,17 @@ router.post("/verify", userAuth, async (req, res) => {
        another user's order.
     ====================================== */
 
-    const order = await Order.findOne({
-      "payment.razorpayOrderId": razorpay_order_id,
-      user: req.user._id,
-    });
+    /*
+      The HMAC signature above can only be produced with our Razorpay secret,
+      so it already proves this payment belongs to this Razorpay order.
+
+      • Logged-in customer: additionally require the order to be theirs.
+      • Guest (no token): the signature is the proof of ownership.
+    */
+    const orderQuery = { "payment.razorpayOrderId": razorpay_order_id };
+    if (req.user && req.user._id) orderQuery.user = req.user._id;
+
+    const order = await Order.findOne(orderQuery);
 
     if (!order) {
       return res.status(404).json({
@@ -656,6 +759,7 @@ router.post("/verify", userAuth, async (req, res) => {
     ====================================== */
 
     if (order.payment && order.payment.razorpayPaymentId) {
+      notifyOrderPaid(order._id); // no-op if already sent (the webhook may have paid it first)
       return res.json({
         success: true,
         message: "Payment already verified.",
@@ -674,6 +778,7 @@ router.post("/verify", userAuth, async (req, res) => {
     await order.save();
 
     syncReferralInBackground(order._id); // record the referral sale in the influencer portal
+    notifyOrderPaid(order._id); // email the store owner + customer (sent once)
 
     console.log("======================================");
     console.log("✅ PAYMENT VERIFIED");
@@ -702,6 +807,7 @@ router.post("/verify", userAuth, async (req, res) => {
         totalAmount: order.totalAmount,
         couponCode: order.couponCode,
         status: order.status,
+        isGuest: !!order.isGuest,
       },
     });
   } catch (err) {
@@ -843,6 +949,7 @@ router.post(
         await order.save();
 
         syncReferralInBackground(order._id);
+        notifyOrderPaid(order._id); // covers customers who closed the tab before /verify ran
 
         console.log("✅ WEBHOOK PAYMENT CAPTURED");
         console.log("Order:", order._id.toString());

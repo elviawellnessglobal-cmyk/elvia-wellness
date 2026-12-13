@@ -96,10 +96,6 @@ function ArrivalCard({
 
   function handleAdd(e) {
     e.stopPropagation();
-    if (!user) {
-      setShowAuth(true);
-      return;
-    }
     addToCart(product.route);
     setAdded(true);
     setTimeout(() => setAdded(false), 2200);

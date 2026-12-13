@@ -38,6 +38,8 @@ const STATIC_ROUTES = [
   { path: "/perfume/soie-femme-floral-perfume", priority: "0.9", changefreq: "weekly" },
   { path: "/perfume/veil-fresh-perfume", priority: "0.9", changefreq: "weekly" },
   { path: "/perfume/discovery-set", priority: "0.9", changefreq: "weekly" },
+  { path: "/perfume/rave", priority: "0.9", changefreq: "weekly" },
+  { path: "/perfume/silva", priority: "0.9", changefreq: "weekly" },
   { path: "/perfume/nox", priority: "0.6", changefreq: "monthly" },
   { path: "/perfume/velion", priority: "0.6", changefreq: "monthly" },
   { path: "/blogs", priority: "0.8", changefreq: "weekly" },
@@ -167,7 +169,7 @@ globalThis.__PRERENDER_DATA__ = fetched
   : {};
 
 /* Customer reviews per product (so crawlers get the real review text + rating in the HTML) */
-const REVIEW_PRODUCT_IDS = ["the-noir-men", "perfume-veil-unisex", "perfume-soie-femme", "nox", "velion", "discovery-set"];
+const REVIEW_PRODUCT_IDS = ["the-noir-men", "perfume-veil-unisex", "perfume-soie-femme", "nox", "velion", "discovery-set", "rave", "silva"];
 if (API) {
   const reviews = {};
   for (const id of REVIEW_PRODUCT_IDS) {

@@ -175,3 +175,19 @@ body.nav-on-dark:not(:has(nav.scrolled)) .nav-ham span { background: #efe6dc; }
 @media (max-width: 1360px) {
   .nav-center .nav-ed { display: none; }
 }
+
+/* Cart is now shown to guests as well, so the right-hand group is wider. Drop the social text links
+   (they stay in the footer and the mobile menu) until there is room, and tighten tablet spacing. */
+@media (min-width: 768px) and (max-width: 1559px) { .nav-right .nav-link { display: none; } }
+@media (min-width: 768px) and (max-width: 1023px) { .nav-center { gap: 1.2rem; } .nav-right { margin-right: 20px; gap: .75rem; } }
+
+/* Keep "Sign in" on one line next to the Cart button on phones */
+.nav-signin { white-space: nowrap; }
+@media (max-width: 768px) {
+  .nav-right { gap: .5rem; } /* keep the default right margin: the fixed hamburger sits there */
+  .nav-signin, .nav-cart { padding: .4rem .6rem; letter-spacing: .06em; }
+}
+@media (max-width: 480px) {
+  .nav-cart > span:first-child { display: none; } /* badge-only cart on small phones (button keeps aria-label) */
+  .nav-cart { padding: .4rem .5rem; }
+}

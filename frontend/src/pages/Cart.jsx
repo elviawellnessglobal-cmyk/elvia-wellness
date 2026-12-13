@@ -393,6 +393,21 @@ export default function Cart() {
 
           {/* COUPON DISCOUNT */}
 
+          {/* ATTAR DUO (any 2 attars for ₹499) */}
+
+          {breakdown.attarAmount > 0 && (
+            <div
+              style={{
+                ...styles.row,
+                color: "#166534",
+              }}
+            >
+              <span>Attar duo (any 2 for ₹499)</span>
+
+              <span>−₹{breakdown.attarAmount}</span>
+            </div>
+          )}
+
           {breakdown.couponAmount > 0 && (
             <div
               style={{
@@ -406,10 +421,16 @@ export default function Cart() {
             </div>
           )}
 
-          {appliedCoupon && breakdown.festiveAmount > 0 && !breakdown.couponApplied && (
+          {appliedCoupon && breakdown.festiveAmount + breakdown.attarAmount > 0 && !breakdown.couponApplied && (
             <p style={{ fontSize: "0.78rem", color: "#7a5c14", margin: "0.2rem 0 0.6rem", lineHeight: 1.5 }}>
-              Your coupon wasn’t used: the Dussehra offer saves you more. Offers
-              can’t be combined.
+              Your coupon wasn’t used: the {breakdown.festiveAmount > 0 ? "festive" : "attar duo"} offer saves you
+              more. Offers can’t be combined.
+            </p>
+          )}
+
+          {breakdown.attarDuo.attarQuantity % 2 === 1 && (
+            <p style={{ fontSize: "0.78rem", color: "#7a5c14", margin: "0.2rem 0 0.6rem", lineHeight: 1.5 }}>
+              Add one more attar to get any 2 for ₹499.
             </p>
           )}
 

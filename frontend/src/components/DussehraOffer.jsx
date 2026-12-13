@@ -56,7 +56,6 @@ export default function DussehraOffer({ navigate, addToCart, user, setShowAuth }
 
   function handleAdd(e, route) {
     e.stopPropagation();
-    if (!user) return setShowAuth(true);
     const ok = addToCart(route);
     setAdded(ok ? route : null);
     setTimeout(() => setAdded(null), 1800);

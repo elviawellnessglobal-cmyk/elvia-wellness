@@ -92,19 +92,11 @@ export default function PerfumeNox() {
   const originalPrice = 999;
 
   function handleOrderNow() {
-    if (!user) {
-      setAuthType("login");
-      return;
-    }
     addToCart("/perfume/nox");
     navigate("/cart");
   }
 
   function handleAddToCartOnly() {
-    if (!user) {
-      setAuthType("login");
-      return;
-    }
     addToCart("/perfume/nox");
     setAdded(true);
     setTimeout(() => setAdded(false), 2200);

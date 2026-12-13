@@ -15,6 +15,8 @@ const REVIEWABLE_PRODUCTS = [
   "nox",
   "velion",
   "discovery-set",
+  "rave",
+  "silva",
 ];
 
 const PAID_STATUSES = ["Paid", "Processing", "Shipped", "Out for Delivery", "Delivered"];

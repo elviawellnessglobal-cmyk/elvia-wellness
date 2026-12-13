@@ -136,23 +136,22 @@ export default function Navbar() {
             </>
           )}
 
-          {!user ? (
+          {/* Cart is available to everyone — signing in is optional */}
+          {!user && (
             <button name="signIn" className="nav-signin" onClick={() => setShowAuth(true)}>
               Sign in
             </button>
-          ) : (
-            <>
-              <button
-                className="nav-cart"
-                id="cartBtn"
-                onClick={() => navigate("/cart")}
-              >
-                <span>Cart</span>
-                <span className="cart-badge" id="cartBadge">{cartCount}</span>
-              </button>
-              <ProfileMenu />
-            </>
           )}
+          <button
+            className="nav-cart"
+            id="cartBtn"
+            aria-label={`Cart, ${cartCount} items`}
+            onClick={() => navigate("/cart")}
+          >
+            <span>Cart</span>
+            <span className="cart-badge" id="cartBadge">{cartCount}</span>
+          </button>
+          {user && <ProfileMenu />}
         </div>
       </nav>
 
